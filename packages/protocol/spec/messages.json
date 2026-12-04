@@ -1,0 +1,55 @@
+{
+  "$comment": "Single source of truth for the Unpilot session wire protocol (ARCHITECTURE.md §9). Run `pnpm gen` after editing. Frame = msgpack array [channel:u16, type:u8, seq:u32, payload]. Channel 0 = control, channel 1 = fs; terminals, runs and LSP servers use client-allocated channels >= 16.",
+  "version": 1,
+  "channels": {
+    "Control": 0,
+    "FS": 1,
+    "FirstDynamic": 16
+  },
+  "messages": [
+    { "id": 1,  "name": "hello",        "dir": "c2a", "kind": "control", "doc": "{client, protocol}" },
+    { "id": 2,  "name": "welcome",      "dir": "a2c", "kind": "control", "doc": "{sandbox, workspace_root, limits, protocol}" },
+    { "id": 3,  "name": "ping",         "dir": "c2a", "kind": "control", "doc": "{}" },
+    { "id": 4,  "name": "pong",         "dir": "a2c", "kind": "control", "doc": "{}" },
+    { "id": 5,  "name": "error",        "dir": "a2c", "kind": "control", "doc": "{code, message, id?}" },
+    { "id": 6,  "name": "port.opened",  "dir": "a2c", "kind": "control", "doc": "{port}" },
+    { "id": 7,  "name": "port.closed",  "dir": "a2c", "kind": "control", "doc": "{port}" },
+    { "id": 8,  "name": "agent.auth",   "dir": "g2a", "kind": "control", "doc": "{token, session_id, user_id} — first frame the gateway sends on every agent stream; never forwarded from the browser" },
+
+    { "id": 10, "name": "fs.list",      "dir": "c2a", "kind": "fs", "doc": "{id, path, recursive?}" },
+    { "id": 11, "name": "fs.read",      "dir": "c2a", "kind": "fs", "doc": "{id, path}" },
+    { "id": 12, "name": "fs.write",     "dir": "c2a", "kind": "fs", "doc": "{id, path, content}" },
+    { "id": 13, "name": "fs.rename",    "dir": "c2a", "kind": "fs", "doc": "{id, from, to}" },
+    { "id": 14, "name": "fs.delete",    "dir": "c2a", "kind": "fs", "doc": "{id, path}" },
+    { "id": 15, "name": "fs.mkdir",     "dir": "c2a", "kind": "fs", "doc": "{id, path}" },
+    { "id": 16, "name": "fs.search",    "dir": "c2a", "kind": "fs", "doc": "{id, query, regex?, glob?}" },
+    { "id": 17, "name": "fs.result",    "dir": "a2c", "kind": "fs", "doc": "{id, ok, error?, data?}" },
+    { "id": 18, "name": "fs.changed",   "dir": "a2c", "kind": "fs", "doc": "{path, kind: create|write|remove|rename}" },
+
+    { "id": 30, "name": "term.open",    "dir": "c2a", "kind": "term", "doc": "{cols, rows, shell?}" },
+    { "id": 31, "name": "term.opened",  "dir": "a2c", "kind": "term", "doc": "{term_id}" },
+    { "id": 32, "name": "term.in",      "dir": "c2a", "kind": "term", "doc": "raw bytes" },
+    { "id": 33, "name": "term.out",     "dir": "a2c", "kind": "term", "doc": "raw bytes; seq = byte offset of the end of this chunk in the PTY stream" },
+    { "id": 34, "name": "term.resize",  "dir": "c2a", "kind": "term", "doc": "{cols, rows}" },
+    { "id": 35, "name": "term.close",   "dir": "c2a", "kind": "term", "doc": "{term_id?} — kills the PTY bound to this channel, or the one named by term_id" },
+    { "id": 36, "name": "term.exit",    "dir": "a2c", "kind": "term", "doc": "{code}" },
+    { "id": 37, "name": "term.attach",  "dir": "c2a", "kind": "term", "doc": "{term_id, last_seq} — bind an existing PTY to this channel and replay from last_seq" },
+    { "id": 38, "name": "term.list",    "dir": "c2a", "kind": "control", "doc": "{id} → fs.result-style reply on control: {id, ok, data: [{term_id, title, alive}]}" },
+    { "id": 39, "name": "term.ack",     "dir": "c2a", "kind": "term", "doc": "{seq} — client has rendered up to seq (flow control)" },
+    { "id": 40, "name": "control.result","dir": "a2c", "kind": "control", "doc": "{id, ok, error?, data?}" },
+
+    { "id": 50, "name": "lsp.start",    "dir": "c2a", "kind": "lsp", "doc": "{lang}" },
+    { "id": 51, "name": "lsp.msg",      "dir": "both","kind": "lsp", "doc": "raw JSON-RPC bytes" },
+
+    { "id": 70, "name": "run.start",    "dir": "c2a", "kind": "run", "doc": "{file, lang?, stdin?, interactive?, args?, limits?: {wall_ms, cpu_ms, mem_mb, output_bytes}, profile?: debug|release} — interactive=false writes stdin then closes it; true keeps stdin open for run.stdin" },
+    { "id": 71, "name": "run.stdin",    "dir": "c2a", "kind": "run", "doc": "raw bytes (empty = EOF)" },
+    { "id": 72, "name": "run.kill",     "dir": "c2a", "kind": "run", "doc": "{}" },
+    { "id": 73, "name": "run.batch",    "dir": "c2a", "kind": "run", "doc": "{file, lang?, cases: [{stdin, expected}], limits?}" },
+    { "id": 74, "name": "run.stdout",   "dir": "a2c", "kind": "run", "doc": "raw bytes" },
+    { "id": 75, "name": "run.stderr",   "dir": "a2c", "kind": "run", "doc": "raw bytes" },
+    { "id": 76, "name": "run.exit",     "dir": "a2c", "kind": "run", "doc": "{code, signal?, wall_ms, cpu_ms, max_rss_kb, verdict, compile_ms?, cached?}" },
+    { "id": 77, "name": "run.verdicts", "dir": "a2c", "kind": "run", "doc": "{results: [{verdict, wall_ms, cpu_ms, max_rss_kb, stdout, diff?}]}" },
+    { "id": 78, "name": "run.phase",    "dir": "a2c", "kind": "run", "doc": "{phase: compile|run, command}" }
+  ],
+  "verdicts": ["OK", "AC", "WA", "TLE", "MLE", "RE", "CE", "OLE", "KILLED"]
+}

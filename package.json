@@ -1,0 +1,16 @@
+{
+  "name": "unpilot",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "node packages/protocol/scripts/gen.mjs",
+    "gen:check": "node packages/protocol/scripts/gen.mjs --check",
+    "dev:web": "pnpm --filter @unpilot/web dev",
+    "build": "pnpm --filter @unpilot/web build",
+    "test": "pnpm --filter \"./apps/*\" --filter \"./packages/**\" test",
+    "lint": "pnpm --filter \"./apps/*\" --filter \"./packages/**\" lint"
+  }
+}

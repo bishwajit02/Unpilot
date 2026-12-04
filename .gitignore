@@ -1,0 +1,10 @@
+node_modules/
+dist/
+bin/
+*.exe
+.env
+backups/
+coverage/
+.vite/
+*.log
+.DS_Store

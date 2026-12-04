@@ -1,0 +1,159 @@
+# Stage 1 production: everything on one Linux host (ARCHITECTURE.md §11.1).
+# Run from the repo root, after building the sandbox image (infra/scripts/
+# install.sh does all of this):
+#
+#   docker build -f images/base/Dockerfile -t unpilot/sandbox:latest .
+#   docker compose --env-file .env -f infra/compose/prod.yml up -d --build
+#
+# Requires gVisor (runsc) registered with Docker: sandboxes run untrusted code.
+name: unpilot
+
+x-service: &service
+  image: unpilot/services:latest
+  build: { context: ../.., dockerfile: services/Dockerfile }
+  restart: unless-stopped
+  env_file: ../../.env
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-control-env: &control-env
+  DATABASE_URL: postgres://unpilot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/unpilot
+  REDIS_URL: redis://redis:6379
+  UNPILOT_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+  UNPILOT_GATEWAY_URL: /gw/session
+  ORCHESTRATOR_URL: http://orchestrator:8082
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: unpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: unpilot
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unpilot"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
+    volumes: [redisdata:/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  orchestrator:
+    <<: *service
+    command: ["orchestrator"]
+    user: root # needs the Docker socket to run sandboxes
+    environment:
+      <<: *control-env
+      ORCHESTRATOR_ADDR: :8082
+      SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-gvisor}
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-unpilot/sandbox:latest}
+      SANDBOX_NETWORK: unpilot-egress
+      SANDBOX_PROXY_URL: http://172.30.0.2:3128
+    volumes: [/var/run/docker.sock:/var/run/docker.sock]
+    networks: [backend]
+    depends_on:
+      redis: { condition: service_healthy }
+
+  gateway:
+    <<: *service
+    command: ["gateway"]
+    user: root # reaches sandbox agents through `docker exec` (ADR-009)
+    environment:
+      <<: *control-env
+      GATEWAY_ADDR: :8081
+    volumes: [/var/run/docker.sock:/var/run/docker.sock]
+    networks: [backend]
+    depends_on:
+      redis: { condition: service_healthy }
+      orchestrator: { condition: service_started }
+
+  api:
+    <<: *service
+    command: ["api"]
+    environment:
+      <<: *control-env
+      API_ADDR: :8080
+      UNPILOT_DEV_LOGIN: "false"
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      orchestrator: { condition: service_started }
+
+  # The only way out of the sandbox network: allowlist + AI blocklist.
+  egress:
+    <<: *service
+    command: ["egress"]
+    environment:
+      EGRESS_ADDR: :3128
+    networks:
+      sandbox: { ipv4_address: 172.30.0.2 }
+      outbound: {}
+
+  caddy:
+    image: unpilot/web:latest
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: [caddydata:/data, caddyconfig:/config]
+    networks: [backend]
+    depends_on: [api, gateway]
+
+  # Nightly pg_dump into ./backups (kept for BACKUP_KEEP_DAYS days).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: unpilot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: unpilot
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/unpilot-$$(date +%Y%m%d-%H%M%S).sql.gz
+          if pg_dump --no-owner | gzip > "$$f.tmp"; then mv "$$f.tmp" "$$f"; echo "backup: $$f"; else rm -f "$$f.tmp"; echo "backup failed"; fi
+          find /backups -name 'unpilot-*.sql.gz' -mtime +$$KEEP_DAYS -delete
+          sleep 86400
+        done
+    volumes: [../../backups:/backups]
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+networks:
+  backend: {}
+  outbound: {}
+  # Sandboxes attach here (by name, via `docker run --network`). internal:
+  # no route to the internet; the egress proxy is the only exit. The fixed
+  # bridge name lets the host firewall (infra/scripts/sandbox-firewall.sh)
+  # drop sandbox-to-sandbox and sandbox-to-host traffic.
+  sandbox:
+    name: unpilot-egress
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: unpilot-sbx
+    ipam:
+      config: [{ subnet: 172.30.0.0/24 }]
+
+volumes:
+  pgdata:
+  redisdata:
+  caddydata:
+  caddyconfig:

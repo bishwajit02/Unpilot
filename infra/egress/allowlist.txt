@@ -1,0 +1,32 @@
+# Hosts sandboxes may reach through the egress proxy (ARCHITECTURE.md §6.2).
+# Deny-by-default: anything not listed is refused. One host or *.suffix per
+# line. The AI blocklist (ai-blocklist.txt) is checked AFTER this list and
+# always wins.
+#
+# Enforced by the egress proxy (services/cmd/egress) when sandboxes run on
+# the internal unpilot-egress network (infra/compose/prod.yml). Only port 443
+# (CONNECT) and port 80 (plain HTTP, for apt) are forwarded, and addresses in
+# private, loopback or metadata ranges are refused whatever the name.
+
+# Python
+pypi.org
+files.pythonhosted.org
+
+# Node
+registry.npmjs.org
+
+# Debian
+deb.debian.org
+security.debian.org
+
+# C++ (vcpkg ports) and git clone/pull
+github.com
+codeload.github.com
+objects.githubusercontent.com
+release-assets.githubusercontent.com
+raw.githubusercontent.com
+
+# Other git hosts (clone/pull only)
+gitlab.com
+codeberg.org
+bitbucket.org

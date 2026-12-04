@@ -1,0 +1,111 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: |
+            agent/go.sum
+            services/go.sum
+            packages/protocol/go/go.sum
+      - name: vet
+        run: |
+          (cd services && go vet ./...)
+          (cd agent && go vet ./...)
+      - name: test
+        run: |
+          (cd packages/protocol/go && go test -race ./...)
+          (cd services && go test -race ./...)
+          (cd agent && go test -race ./...)   # Linux runner: includes PTY, limits and session tests
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: protocol codegen is up to date
+        run: node packages/protocol/scripts/gen.mjs --check
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  images:
+    # The production images (infra/compose/prod.yml) build on amd64 and arm64.
+    runs-on: ubuntu-24.04
+    needs: [go, web]
+    strategy:
+      matrix:
+        include:
+          - { name: services, dockerfile: services/Dockerfile }
+          - { name: web, dockerfile: apps/web/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+      - name: compose file is valid
+        if: matrix.name == 'services'
+        run: |
+          cp infra/env.prod.example .env
+          sed -i 's/^UNPILOT_SECRET=.*/UNPILOT_SECRET=x/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/' .env
+          docker compose --env-file .env -f infra/compose/prod.yml config -q
+      - name: shell scripts parse
+        if: matrix.name == 'services'
+        run: bash -n infra/scripts/install.sh infra/scripts/sandbox-firewall.sh
+
+  e2e:
+    # Full stack: sandbox image + unpilot-dev + vite + Playwright, plus the
+    # smoke run, whose egress check fails the build if an AI endpoint is
+    # reachable from a sandbox.
+    runs-on: ubuntu-24.04
+    needs: [go, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: install gVisor
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update && sudo apt-get install -y runsc
+          sudo runsc install && sudo systemctl restart docker
+      - run: docker build -f images/base/Dockerfile -t unpilot/sandbox:dev .
+      - run: pnpm install --frozen-lockfile
+      - run: cd apps/web && npx playwright install --with-deps chromium
+      - name: start stack
+        run: |
+          (cd services && SANDBOX_RUNTIME=gvisor go run ./cmd/unpilot-dev > /tmp/unpilot-dev.log 2>&1 &)
+          (pnpm dev:web > /tmp/vite.log 2>&1 &)
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8080/healthz && curl -sf http://localhost:5173/ >/dev/null && break; sleep 1; done
+      - run: cd services && go run ./cmd/unpilot-smoke
+      - run: cd apps/web && npx playwright test
+      - if: failure()
+        run: tail -n 200 /tmp/unpilot-dev.log /tmp/vite.log

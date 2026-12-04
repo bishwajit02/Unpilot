@@ -1,0 +1,46 @@
+# AI endpoints that are ALWAYS unreachable from sandboxes, even if an entry
+# is later added to allowlist.txt by mistake (ARCHITECTURE.md §6.2, ADR-007).
+# `make egress-test` asserts every host here is unreachable via curl, Python
+# requests, Node fetch, raw sockets and DNS.
+
+# OpenAI
+*.openai.com
+chatgpt.com
+*.oaiusercontent.com
+# Anthropic
+*.anthropic.com
+claude.ai
+# Google
+generativelanguage.googleapis.com
+aiplatform.googleapis.com
+gemini.google.com
+# GitHub Copilot (api.github.com is also not allowlisted, which blocks `gh copilot`)
+*.githubcopilot.com
+copilot-proxy.githubusercontent.com
+api.individual.githubcopilot.com
+# Other model APIs
+api.mistral.ai
+api.cohere.ai
+api.cohere.com
+api.groq.com
+api.together.xyz
+openrouter.ai
+api.deepseek.com
+api.x.ai
+api.perplexity.ai
+api.fireworks.ai
+# Model weights
+huggingface.co
+*.hf.co
+cdn-lfs.huggingface.co
+# AI coding assistants
+*.codeium.com
+*.windsurf.com
+*.tabnine.com
+*.supermaven.com
+*.sourcegraph.com
+*.cursor.sh
+*.cursor.com
+replicate.com
+*.replicate.delivery
+ollama.com

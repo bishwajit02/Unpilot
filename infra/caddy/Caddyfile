@@ -1,0 +1,43 @@
+# Production edge (ARCHITECTURE.md §6.3, §11). Single-host layout: the IDE,
+# the API (/api) and the session gateway (/gw) share one origin, so one
+# hostname (e.g. a free DuckDNS name) and one certificate are enough.
+#
+#   DOMAIN=unpilot.duckdns.org ACME_EMAIL=you@example.com caddy run
+#
+# In infra/compose/prod.yml the upstreams are the api and gateway services.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Layer 3: the IDE page may only connect to its own origin, so neither
+		# IDE code nor extensions can reach an AI API from the browser.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://{$DOMAIN}; frame-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle_path /api/* {
+		reverse_proxy {$API_UPSTREAM:api:8080}
+	}
+	handle_path /gw/* {
+		reverse_proxy {$GATEWAY_UPSTREAM:gateway:8081}
+	}
+	handle /assets/* {
+		root * /srv/web
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle {
+		root * /srv/web
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

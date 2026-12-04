@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unpilot — Architecture &amp; Project Breakdown</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root {
+    --ink: #0f172a; --muted: #475569; --faint: #94a3b8; --line: #e2e8f0;
+    --accent: #059669; --accent-soft: #ecfdf5; --warn: #b45309; --warn-soft: #fffbeb;
+    --bad: #b91c1c; --bad-soft: #fef2f2; --blue: #1d4ed8; --blue-soft: #eff6ff;
+    --code-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 10.2pt/1.55 "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); margin: 0; background: #fff; }
+  h1, h2, h3, h4 { line-height: 1.25; margin: 0; }
+  h2 { font-size: 17pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--ink); }
+  h2 .num { color: var(--accent); margin-right: 3mm; }
+  h3 { font-size: 12pt; margin: 6mm 0 2mm; }
+  h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 5mm; }
+  li { margin: 0 0 1mm; }
+  code, .mono { font-family: "Cascadia Code", Consolas, "JetBrains Mono", monospace; font-size: 8.8pt; }
+  code { background: var(--code-bg); padding: 0 1.2mm; border-radius: 1mm; }
+  pre { font-family: "Cascadia Code", Consolas, monospace; font-size: 8.3pt; line-height: 1.45; background: var(--code-bg); border: 1px solid var(--line); border-radius: 2mm; padding: 3mm 4mm; margin: 0 0 3mm; white-space: pre-wrap; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-size: 9pt; break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { text-align: left; background: #f8fafc; color: var(--muted); font-weight: 600; font-size: 8.3pt; text-transform: uppercase; letter-spacing: .03em; }
+  th, td { border-bottom: 1px solid var(--line); padding: 1.6mm 2mm; vertical-align: top; }
+  section { break-before: page; }
+  section.flow { break-before: auto; }
+  figure { margin: 2mm 0 5mm; break-inside: avoid; }
+  figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; text-align: center; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  .lead { font-size: 11pt; color: #1e293b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+  .card { border: 1px solid var(--line); border-radius: 2.5mm; padding: 3mm 4mm; break-inside: avoid; }
+  .card h4 { margin-top: 0; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 2.5mm 4mm; border-radius: 0 2mm 2mm 0; margin: 0 0 4mm; break-inside: avoid; }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .callout.info { border-color: var(--blue); background: var(--blue-soft); }
+  .pill { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: .3mm 2mm; border-radius: 10mm; letter-spacing: .03em; white-space: nowrap; }
+  .done { background: #d1fae5; color: #065f46; }
+  .part { background: #fef3c7; color: #92400e; }
+  .todo { background: #e2e8f0; color: #334155; }
+  .miss { background: #fee2e2; color: #991b1b; }
+  .kpi { border: 1px solid var(--line); border-radius: 2.5mm; padding: 3mm; text-align: center; }
+  .kpi b { display: block; font-size: 18pt; color: var(--accent); }
+  .kpi span { font-size: 8.3pt; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.6pt; }
+
+  /* cover */
+  .cover { height: 257mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .cover .brand { display: flex; align-items: center; gap: 4mm; }
+  .cover h1 { font-size: 34pt; letter-spacing: -.02em; margin-top: 50mm; }
+  .cover .sub { font-size: 15pt; color: var(--muted); margin-top: 3mm; max-width: 150mm; }
+  .cover .tag { margin-top: 8mm; display: flex; gap: 2mm; flex-wrap: wrap; }
+  .cover .tag span { border: 1px solid var(--line); border-radius: 10mm; padding: 1mm 3.5mm; font-size: 9pt; color: var(--muted); }
+  .cover .meta { border-top: 1px solid var(--line); padding-top: 4mm; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; font-size: 9pt; }
+  .cover .meta b { display: block; font-size: 8pt; color: var(--faint); text-transform: uppercase; letter-spacing: .05em; }
+
+  .toc { columns: 2; column-gap: 8mm; font-size: 10pt; }
+  .toc div { break-inside: avoid; padding: 1mm 0; border-bottom: 1px dotted var(--line); }
+  .toc .n { color: var(--accent); font-weight: 700; display: inline-block; width: 8mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<div class="cover">
+  <div>
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f172a"/><path d="M9 9v9a7 7 0 0 0 14 0V9" fill="none" stroke="#34d399" stroke-width="3.2" stroke-linecap="round"/><path d="M6 25 26 7" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <span style="font-size:16pt;font-weight:700">Unpilot</span>
+    </div>
+    <h1>Architecture &amp; Project Breakdown</h1>
+    <p class="sub">A web IDE with zero AI. Just you, your code, and a real terminal. This document covers the system's design, how it's built, and where the implementation stands.</p>
+    <div class="tag"><span>Python</span><span>JavaScript / TypeScript</span><span>C / C++</span><span>HTML / CSS</span><span>Markdown</span><span>Real Linux terminal</span></div>
+  </div>
+  <div class="meta">
+    <div><b>Version</b>0.1 (core loop)</div>
+    <div><b>Status</b>Pre-alpha</div>
+    <div><b>Date</b>21 November 2026</div>
+    <div><b>License</b>MIT</div>
+  </div>
+</div>
+
+<!-- ============================== TOC ============================== -->
+<section style="break-before:auto">
+  <h2>Contents</h2>
+  <div class="toc">
+    <div><span class="n">1</span>Executive summary</div>
+    <div><span class="n">2</span>Goals and non-goals</div>
+    <div><span class="n">3</span>System overview</div>
+    <div><span class="n">4</span>Component breakdown</div>
+    <div><span class="n">5</span>Wire protocol</div>
+    <div><span class="n">6</span>Key flows</div>
+    <div><span class="n">7</span>Sandbox design</div>
+    <div><span class="n">8</span>Execution pipeline and performance</div>
+    <div><span class="n">9</span>AI-free enforcement</div>
+    <div><span class="n">10</span>Security and threat model</div>
+    <div><span class="n">11</span>Data model and storage</div>
+    <div><span class="n">12</span>Frontend architecture</div>
+    <div><span class="n">13</span>Repository breakdown</div>
+    <div><span class="n">14</span>Testing and verification</div>
+    <div><span class="n">15</span>Deployment topology</div>
+    <div><span class="n">16</span>Roadmap and status</div>
+    <div><span class="n">17</span>Architecture decision records</div>
+    <div><span class="n">A</span>Configuration reference</div>
+    <div><span class="n">B</span>Developer commands</div>
+  </div>
+</section>
+
+<!-- ============================== 1 ============================== -->
+<section>
+  <h2><span class="num">1</span>Executive summary</h2>
+  <p class="lead">Unpilot is a browser-based coding environment for <b>deliberate practice</b>. It has a VS Code-class editor (Monaco), a real Linux terminal in an isolated sandbox, one-click execution for Python, JavaScript/TypeScript and C/C++, and a test-case runner. It is built so that <b>AI cannot write your code</b>.</p>
+  <p>The "no AI" property is enforced by infrastructure, not by a setting you can switch back on. The product has no AI code paths. Sandboxes are deny-by-default on the network. The IDE page's Content-Security-Policy allows connections only to its own origin. Extensions run without network access. Every edit to the document is classified by where it came from.</p>
+
+  <div class="grid3" style="margin:5mm 0">
+    <div class="kpi"><b>~10.5k</b><span>lines of source across Go, TypeScript, SQL and config</span></div>
+    <div class="kpi"><b>55</b><span>automated tests (46 Go, 8 TS, 1 browser e2e)</span></div>
+    <div class="kpi"><b>4 / 5</b><span>README latency targets met in v0.1</span></div>
+  </div>
+
+  <h3>Where the project stands</h3>
+  <table>
+    <thead><tr><th style="width:38%">Area</th><th style="width:14%">Status</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Monorepo, protocol, CI, compose (Phase 0)</td><td><span class="pill done">DONE</span></td><td>Protocol codegen from one spec; CI workflow for Go, web and e2e.</td></tr>
+      <tr><td>Sandbox, agent and terminal (Phase 1)</td><td><span class="pill done">DONE</span></td><td>Real PTYs; terminals survive page reloads; Docker/gVisor runtime.</td></tr>
+      <tr><td>Editor and Run (Phase 2)</td><td><span class="pill done">DONE</span></td><td>Monaco, file tree, autosave, Run for Python/JS/TS/C/C++/bash, test runner.</td></tr>
+      <tr><td>Egress lockdown (Phase 3)</td><td><span class="pill part">PARTIAL</span></td><td>Sandboxes have <b>no network at all</b>. The allowlist proxy (needed for pip/npm) isn't built yet.</td></tr>
+      <tr><td>LSP and previews (Phase 4)</td><td><span class="pill part">PARTIAL</span></td><td>HTML/Markdown preview works; language servers and port forwarding are pending.</td></tr>
+      <tr><td>Practice layer, extensions, speed, deploy (Phases 5–8)</td><td><span class="pill todo">PLANNED</span></td><td>Practice-mode selector is stored but not enforced yet.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout warn"><b>Important caveat.</b> The development machine runs Docker Desktop, which can't host gVisor, so local sandboxes use plain <code>runc</code> containers. That is <b>not a safe boundary for untrusted code</b>, and the UI flags it in amber. Production requires gVisor (single server) or Firecracker (multi-node).</div>
+</section>
+
+<!-- ============================== 2 ============================== -->
+<section>
+  <h2><span class="num">2</span>Goals and non-goals</h2>
+  <table>
+    <thead><tr><th style="width:7%">ID</th><th style="width:43%">Goal</th><th>How it is measured</th></tr></thead>
+    <tbody>
+      <tr><td><b>G1</b></td><td>No AI assistance can reach the user's code through the product, its extensions or the sandbox network</td><td>Egress tests in <code>unpilot-smoke</code> / <code>make egress-test</code>, CSP tests, extension review</td></tr>
+      <tr><td><b>G2</b></td><td>A real terminal that behaves like a local Linux shell</td><td>PTY parity (vim, htop, tmux, job control); re-attach after reload (browser e2e)</td></tr>
+      <tr><td><b>G3</b></td><td>First-class Python, JS/TS, C++, HTML/CSS and README formats, including packages</td><td>Templates and runs pass in CI</td></tr>
+      <tr><td><b>G4</b></td><td>Run latency low enough to feel local</td><td>p50 targets (Section 8)</td></tr>
+      <tr><td><b>G5</b></td><td>Useful extension support without opening an AI back door</td><td>Capability-based, no-network extension runtime</td></tr>
+      <tr><td><b>G6</b></td><td>Runs on one server for personal use and scales out without a rewrite</td><td>Same services in the single-process dev binary, compose, and multi-node</td></tr>
+    </tbody>
+  </table>
+  <h3>Non-goals</h3>
+  <ul>
+    <li><b>Proctoring.</b> Unpilot can't see your phone or other browser tabs. It removes AI from <i>your environment</i> and makes shortcuts visible. It is a commitment device, not surveillance.</li>
+    <li>Real-time multi-user co-editing (possibly later).</li>
+    <li>Full VS Code extension-host compatibility in v1 (ADR-004).</li>
+    <li>GPU workloads.</li>
+  </ul>
+  <h3>Design principles</h3>
+  <ol>
+    <li><b>Enforce at the lowest layer you control.</b> "No AI" is a network and runtime property, not a UI toggle.</li>
+    <li><b>Never start a container on the Run hot path.</b> Runs are <code>exec</code>s into a sandbox that is already running.</li>
+    <li><b>One connection per workspace session.</b> A single multiplexed WebSocket carries terminal, files, LSP and runs.</li>
+    <li><b>Stateless control plane, stateful sandboxes.</b> Services can restart freely; state lives in the sandbox disk.</li>
+    <li><b>Same topology in dev and prod.</b> Only the isolation runtime changes, behind one interface.</li>
+  </ol>
+</section>
+
+<!-- ============================== 3 ============================== -->
+<section>
+  <h2><span class="num">3</span>System overview</h2>
+  <p>The browser talks to three control-plane services. The <b>API</b> handles accounts, workspaces and session tickets over REST. The <b>gateway</b> terminates the session WebSocket and relays bytes to a sandbox. The <b>orchestrator</b> boots, reuses and reaps sandboxes. Inside every sandbox runs the <b>agent</b>, a Go binary that owns PTYs, files and program execution.</p>
+  <figure>
+    <svg viewBox="0 0 720 430" width="100%">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+        <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b91c1c"/></marker>
+      </defs>
+      <!-- browser -->
+      <rect x="10" y="170" width="120" height="70" rx="8" fill="#eff6ff" stroke="#1d4ed8"/>
+      <text x="70" y="196" text-anchor="middle" font-size="12" font-weight="700">Browser</text>
+      <text x="70" y="212" text-anchor="middle" font-size="9.5" fill="#475569">React · Monaco</text>
+      <text x="70" y="225" text-anchor="middle" font-size="9.5" fill="#475569">xterm.js</text>
+      <!-- edge -->
+      <rect x="165" y="170" width="95" height="70" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+      <text x="212" y="198" text-anchor="middle" font-size="12" font-weight="700">Edge</text>
+      <text x="212" y="214" text-anchor="middle" font-size="9.5" fill="#475569">Caddy / Vite</text>
+      <text x="212" y="227" text-anchor="middle" font-size="9.5" fill="#475569">TLS · CSP</text>
+      <line x1="130" y1="205" x2="163" y2="205" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+      <!-- control plane box -->
+      <rect x="290" y="20" width="190" height="390" rx="10" fill="none" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+      <text x="385" y="40" text-anchor="middle" font-size="10" fill="#64748b" font-weight="700">CONTROL PLANE (Go)</text>
+      <rect x="305" y="55" width="160" height="60" rx="8" fill="#ecfdf5" stroke="#059669"/>
+      <text x="385" y="80" text-anchor="middle" font-size="12" font-weight="700">API</text>
+      <text x="385" y="97" text-anchor="middle" font-size="9.5" fill="#475569">REST · auth · workspaces</text>
+      <rect x="305" y="175" width="160" height="60" rx="8" fill="#ecfdf5" stroke="#059669"/>
+      <text x="385" y="200" text-anchor="middle" font-size="12" font-weight="700">Gateway</text>
+      <text x="385" y="217" text-anchor="middle" font-size="9.5" fill="#475569">WebSocket ↔ agent relay</text>
+      <rect x="305" y="295" width="160" height="60" rx="8" fill="#ecfdf5" stroke="#059669"/>
+      <text x="385" y="320" text-anchor="middle" font-size="12" font-weight="700">Orchestrator</text>
+      <text x="385" y="337" text-anchor="middle" font-size="9.5" fill="#475569">boot · reuse · reap</text>
+      <line x1="260" y1="195" x2="303" y2="95" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+      <text x="270" y="135" font-size="9" fill="#475569">/api</text>
+      <line x1="260" y1="205" x2="303" y2="205" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+      <text x="266" y="198" font-size="9" fill="#475569">/gw (wss)</text>
+      <line x1="385" y1="115" x2="385" y2="293" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#a)"/>
+      <text x="390" y="270" font-size="9" fill="#475569">Acquire()</text>
+      <!-- data -->
+      <rect x="305" y="372" width="72" height="30" rx="6" fill="#fff" stroke="#94a3b8"/>
+      <text x="341" y="391" text-anchor="middle" font-size="9.5">PostgreSQL</text>
+      <rect x="393" y="372" width="72" height="30" rx="6" fill="#fff" stroke="#94a3b8"/>
+      <text x="429" y="391" text-anchor="middle" font-size="9.5">Redis</text>
+      <!-- sandbox host -->
+      <rect x="510" y="20" width="200" height="300" rx="10" fill="#fafafa" stroke="#334155"/>
+      <text x="610" y="40" text-anchor="middle" font-size="10" fill="#334155" font-weight="700">SANDBOX HOST</text>
+      <rect x="525" y="55" width="170" height="250" rx="8" fill="#fff" stroke="#059669" stroke-width="1.5"/>
+      <text x="610" y="73" text-anchor="middle" font-size="10" fill="#059669" font-weight="700">Workspace sandbox</text>
+      <text x="610" y="86" text-anchor="middle" font-size="8.5" fill="#64748b">gVisor · Firecracker · (dev: runc)</text>
+      <rect x="540" y="98" width="140" height="44" rx="6" fill="#ecfdf5" stroke="#059669"/>
+      <text x="610" y="117" text-anchor="middle" font-size="11" font-weight="700">unpilot-agent</text>
+      <text x="610" y="132" text-anchor="middle" font-size="8.5" fill="#475569">/run/unpilot/agent.sock</text>
+      <rect x="540" y="152" width="66" height="32" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="573" y="172" text-anchor="middle" font-size="9">bash / PTY</text>
+      <rect x="614" y="152" width="66" height="32" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="647" y="172" text-anchor="middle" font-size="9">user runs</text>
+      <rect x="540" y="192" width="66" height="32" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="573" y="212" text-anchor="middle" font-size="9">LSP (v0.2)</text>
+      <rect x="614" y="192" width="66" height="32" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="647" y="212" text-anchor="middle" font-size="9">toolchains</text>
+      <rect x="540" y="234" width="140" height="58" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+      <text x="610" y="252" text-anchor="middle" font-size="9" font-weight="700">/workspace volume</text>
+      <text x="610" y="266" text-anchor="middle" font-size="8.5" fill="#475569">files · .venv · node_modules</text>
+      <text x="610" y="279" text-anchor="middle" font-size="8.5" fill="#475569">build cache</text>
+      <line x1="465" y1="205" x2="538" y2="125" stroke="#059669" stroke-width="1.8" marker-end="url(#a)"/>
+      <text x="470" y="160" font-size="8.5" fill="#059669">docker exec bridge</text>
+      <text x="470" y="171" font-size="8.5" fill="#059669">/ unix / vsock</text>
+      <line x1="465" y1="325" x2="523" y2="290" stroke="#475569" stroke-width="1.2" marker-end="url(#a)"/>
+      <!-- egress -->
+      <rect x="525" y="345" width="170" height="40" rx="7" fill="#fef2f2" stroke="#b91c1c"/>
+      <text x="610" y="362" text-anchor="middle" font-size="10" font-weight="700" fill="#b91c1c">Egress: deny by default</text>
+      <text x="610" y="377" text-anchor="middle" font-size="8.5" fill="#475569">v0.1: --network none · v0.3: allowlist proxy</text>
+      <line x1="610" y1="305" x2="610" y2="343" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#r)"/>
+      <text x="610" y="412" text-anchor="middle" font-size="9" fill="#b91c1c">✕ AI APIs unreachable</text>
+    </svg>
+    <figcaption>Figure 1. System context. The sandbox's only path out is the egress control, which today is "no network".</figcaption>
+  </figure>
+  <h3>Request paths at a glance</h3>
+  <table>
+    <thead><tr><th style="width:24%">Path</th><th style="width:22%">Transport</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>Browser → API</td><td>HTTPS, JSON</td><td>Login, workspace CRUD, issue a 5-minute session ticket</td></tr>
+      <tr><td>Browser → Gateway</td><td>WSS, msgpack frames</td><td>Everything live: files, terminals, runs, (LSP)</td></tr>
+      <tr><td>API → Orchestrator</td><td>Internal HTTP + shared secret (or in-process)</td><td>Acquire / release / purge a workspace's sandbox</td></tr>
+      <tr><td>Gateway → Agent</td><td>Length-prefixed frames over a stream</td><td><code>docker-exec://</code> (dev), <code>unix://</code> (gVisor), <code>tcp://</code> (node daemon)</td></tr>
+      <tr><td>Gateway ↔ Redis</td><td>RESP</td><td>Sandbox routing, single-use token markers, session counts</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== 4 ============================== -->
+<section>
+  <h2><span class="num">4</span>Component breakdown</h2>
+
+  <h3>4.1 Web app — <code>apps/web</code> (React 19, TypeScript, Vite)</h3>
+  <table>
+    <thead><tr><th style="width:28%">Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>session/socket.ts</code></td><td>One multiplexed WebSocket: channel allocation, request/response correlation by id, 15 s heartbeat, reconnect with exponential backoff (250 ms → 8 s) using a fresh ticket each time</td></tr>
+      <tr><td><code>session/fs.ts</code></td><td>Promise API over the <code>fs.*</code> channel</td></tr>
+      <tr><td><code>editor/docs.ts</code></td><td>One Monaco model per file; 400 ms debounced autosave; flush-before-Run; reloads on external change without losing undo history; rename/delete re-keying</td></tr>
+      <tr><td><code>editor/monacoSetup.ts</code></td><td>Workers and theme; <b>inline suggestions disabled</b>; completions from deterministic sources only</td></tr>
+      <tr><td><code>state/ide.ts</code></td><td>Zustand store: workspace, tree, tabs, dirty state, Run and test orchestration, notices</td></tr>
+      <tr><td><code>ide/TerminalPanel.tsx</code></td><td>xterm.js tabs (WebGL renderer); per-workspace terminal ids in sessionStorage; re-attach with <code>last_seq</code>; flow-control acks every 64 KB</td></tr>
+      <tr><td><code>ide/OutputPanel.tsx</code></td><td>Run output in a read-only xterm (ANSI colours from compilers), stdin box, interactive mode</td></tr>
+      <tr><td><code>ide/TestsPanel.tsx</code></td><td>Test-case runner UI: verdict badges, time/memory, diffs, "add case"</td></tr>
+      <tr><td><code>ide/Preview.tsx</code></td><td>HTML preview in an opaque-origin sandboxed iframe (local CSS/JS inlined); Markdown with raw HTML disabled</td></tr>
+      <tr><td><code>ide/FileTree.tsx</code>, <code>QuickOpen.tsx</code></td><td>Explorer with create/rename/delete; fuzzy Ctrl+P</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 API — <code>services/internal/api</code></h3>
+  <table>
+    <thead><tr><th style="width:38%">Endpoint</th><th>Behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /auth/dev</code></td><td>Development name login (disabled unless <code>UNPILOT_DEV_LOGIN</code>); sets an HttpOnly, SameSite=Strict cookie (14 days)</td></tr>
+      <tr><td><code>GET /me</code>, <code>POST /auth/logout</code></td><td>Session introspection and logout</td></tr>
+      <tr><td><code>GET /templates</code></td><td>python, node, typescript, cpp, web, blank</td></tr>
+      <tr><td><code>GET|POST /workspaces</code></td><td>List (owner-scoped) and create from a template</td></tr>
+      <tr><td><code>GET|PATCH|DELETE /workspaces/{id}</code></td><td>Read; rename / practice mode / paste policy (validated); delete also purges the sandbox and volumes</td></tr>
+      <tr><td><code>POST /workspaces/{id}/sessions</code></td><td>Acquire a sandbox, record a session, return <code>{session_id, sandbox_id, runtime, gateway_url, token}</code>. The agent token is <b>never</b> returned.</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">A CSRF guard on all mutations rejects foreign <code>Origin</code> headers and non-JSON bodies (415). Bodies are capped at 64 KB. Other users' workspaces return 404, not 403.</p>
+
+  <h3>4.3 Gateway — <code>services/internal/gateway</code></h3>
+  <ul>
+    <li>Checks the <b>Origin</b> header, then verifies the HS256 JWT (audience <code>unpilot-gateway</code>, 5-minute expiry, bound to workspace and sandbox).</li>
+    <li>Enforces <b>single use</b>: the token's <code>jti</code> is recorded with SET NX, so a leaked URL can't be replayed.</li>
+    <li>Looks up <code>sandbox → address</code>, dials the agent, and sends <code>agent.auth</code> first.</li>
+    <li>Then acts as a <b>pure byte relay</b>: it reads only frame headers and <b>drops any <code>agent.auth</code> a browser sends</b>.</li>
+    <li>Tracks sessions per sandbox (for idle detection) and refreshes activity every 30 s.</li>
+  </ul>
+
+  <h3>4.4 Orchestrator — <code>services/internal/orchestrator</code></h3>
+  <ul>
+    <li><code>Acquire(workspace, template)</code> takes a per-workspace lock. It reuses a live sandbox or boots a new one with a fresh random agent token, and drops stale routes.</li>
+    <li><code>Reconcile</code> on startup re-registers running sandboxes <b>this node</b> owns (Docker label <code>unpilot.node</code>).</li>
+    <li><code>ReapIdle</code> every 30 s stops sandboxes with zero sessions past <code>SANDBOX_IDLE_TIMEOUT</code> (default 20 min). Workspace data persists in volumes.</li>
+    <li><code>PurgeWorkspace</code> stops the sandbox and deletes its volumes.</li>
+    <li>It's exposed in-process (dev binary) or over internal HTTP with a shared secret (production topology).</li>
+  </ul>
+
+  <h3>4.5 Sandbox agent — <code>agent/</code> (static Go binary)</h3>
+  <table>
+    <thead><tr><th style="width:22%">Subsystem</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td>Session</td><td>The first frame must be <code>agent.auth</code> (constant-time compare, 10 s deadline). A per-connection dispatcher handles control/fs/term/run channels. The writer batches flushes. Idle read timeout is 60 s.</td></tr>
+      <tr><td>Terminals (<code>term</code>)</td><td><code>creack/pty</code>; PTYs belong to the agent, not the connection; 256 KB replay ring addressed by absolute byte offset; leading-edge coalescing (first chunk immediately, then 16 ms / 32 KB batches); reading pauses above 1 MB of unacknowledged output</td></tr>
+      <tr><td>Files (<code>fsvc</code>)</td><td>Paths confined to <code>/workspace</code>; recursive listing skips <code>node_modules</code>, <code>.git</code>, <code>.venv</code>…; <code>fsnotify</code> watcher with 40 ms debounce (catches files created inside new directories); ripgrep search with a Go fallback; one-time template seeding</td></tr>
+      <tr><td>Runs (<code>runner</code>)</td><td>Per-language plans; content-addressed C/C++ binary cache; CPU/address-space limits through <code>ulimit</code>; wall-time timer; 4 MiB output cap; process-group kill; rusage stats; verdicts; batch test runner</td></tr>
+      <tr><td>Ports (<code>ports</code>)</td><td>Polls <code>/proc/net/tcp{,6}</code> every second for LISTEN sockets and broadcasts <code>port.opened</code> / <code>port.closed</code></td></tr>
+      <tr><td><code>bridge</code> sub-command</td><td>stdio ↔ unix-socket relay used by <code>docker exec</code> (ADR-009)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.6 Sandbox image — <code>images/base</code></h3>
+  <p>Debian 13 (trixie) with: <b>Python 3.13</b>, uv, pip, ruff, black, pytest · <b>Node 22 LTS</b>, corepack, tsx, TypeScript, prettier, eslint · <b>GCC 14</b>, <b>Clang 19</b>, clangd, clang-format, CMake, Ninja, <b>mold</b>, ccache, gdb, valgrind · git, bash, zsh, tmux, vim, nano, htop, ripgrep, fd, jq · language servers (basedpyright, typescript-language-server, vscode-langservers-extracted). It runs as the non-root user <code>coder</code> with passwordless sudo (root only <i>inside</i> the sandbox), uses <code>tini</code> as init, and ships OSC 133 shell integration and six templates. Size: about 2.2 GB.</p>
+</section>
+
+<!-- ============================== 5 ============================== -->
+<section class="flow" style="margin-top:8mm">
+  <h2><span class="num">5</span>Wire protocol</h2>
+  <p>One spec file, <code>packages/protocol/spec/messages.json</code>, is the source of truth. <code>pnpm gen</code> generates the TypeScript and Go constants, and CI fails if the generated files are stale. Both sides encode integers compactly, and a shared byte-level fixture guards against drift between them.</p>
+  <figure>
+    <svg viewBox="0 0 720 120" width="100%">
+      <rect x="20" y="20" width="110" height="46" fill="#eff6ff" stroke="#1d4ed8"/><text x="75" y="40" text-anchor="middle" font-size="11" font-weight="700">array(4)</text><text x="75" y="56" text-anchor="middle" font-size="9" fill="#475569">msgpack 0x94</text>
+      <rect x="130" y="20" width="130" height="46" fill="#ecfdf5" stroke="#059669"/><text x="195" y="40" text-anchor="middle" font-size="11" font-weight="700">channel : u16</text><text x="195" y="56" text-anchor="middle" font-size="9" fill="#475569">0 control · 1 fs · ≥16 dynamic</text>
+      <rect x="260" y="20" width="110" height="46" fill="#ecfdf5" stroke="#059669"/><text x="315" y="40" text-anchor="middle" font-size="11" font-weight="700">type : u8</text><text x="315" y="56" text-anchor="middle" font-size="9" fill="#475569">message id</text>
+      <rect x="370" y="20" width="130" height="46" fill="#ecfdf5" stroke="#059669"/><text x="435" y="40" text-anchor="middle" font-size="11" font-weight="700">seq : u32</text><text x="435" y="56" text-anchor="middle" font-size="9" fill="#475569">term.out: byte offset</text>
+      <rect x="500" y="20" width="200" height="46" fill="#fffbeb" stroke="#b45309"/><text x="600" y="40" text-anchor="middle" font-size="11" font-weight="700">payload</text><text x="600" y="56" text-anchor="middle" font-size="9" fill="#475569">map · raw bytes · nil</text>
+      <text x="20" y="95" font-size="9.5" fill="#475569">Browser ↔ gateway: one frame per WebSocket binary message.   Gateway ↔ agent: [u32 big-endian length][frame], max 16 MiB.</text>
+    </svg>
+    <figcaption>Figure 2. Frame layout.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th style="width:12%">Kind</th><th style="width:44%">Client → agent</th><th>Agent → client</th></tr></thead>
+    <tbody>
+      <tr><td>control</td><td><code>hello</code> · <code>ping</code> · <code>term.list</code> · (<code>agent.auth</code> gateway only)</td><td><code>welcome</code> · <code>pong</code> · <code>error</code> · <code>port.opened/closed</code> · <code>control.result</code></td></tr>
+      <tr><td>fs</td><td><code>fs.list</code> · <code>read</code> · <code>write</code> · <code>mkdir</code> · <code>rename</code> · <code>delete</code> · <code>search</code></td><td><code>fs.result {id, ok, error?, data?}</code> · <code>fs.changed {path, kind}</code></td></tr>
+      <tr><td>term</td><td><code>term.open</code> · <code>attach {term_id, last_seq}</code> · <code>in</code> · <code>resize</code> · <code>ack</code> · <code>close</code></td><td><code>term.opened</code> · <code>term.out</code> · <code>term.exit</code></td></tr>
+      <tr><td>run</td><td><code>run.start {file, stdin, interactive, limits}</code> · <code>stdin</code> · <code>kill</code> · <code>batch</code></td><td><code>run.phase</code> · <code>stdout</code> · <code>stderr</code> · <code>exit</code> · <code>verdicts</code></td></tr>
+      <tr><td>lsp</td><td><code>lsp.start</code> · <code>lsp.msg</code></td><td><code>lsp.msg</code> (reserved; returns <code>not_implemented</code> in v0.1)</td></tr>
+    </tbody>
+  </table>
+  <div class="callout info"><b>Why one socket?</b> One handshake, one auth check, one reconnect path (ADR-006). Terminal payloads stay raw bytes on the hot path, and the gateway never decodes them.</div>
+</section>
+
+<!-- ============================== 6 ============================== -->
+<section>
+  <h2><span class="num">6</span>Key flows</h2>
+  <h3>6.1 Opening a workspace</h3>
+  <figure>
+    <svg viewBox="0 0 720 360" width="100%">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
+      <g font-size="10.5" font-weight="700" text-anchor="middle">
+        <rect x="20" y="10" width="100" height="26" rx="5" fill="#eff6ff" stroke="#1d4ed8"/><text x="70" y="27">Browser</text>
+        <rect x="165" y="10" width="100" height="26" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="215" y="27">API</text>
+        <rect x="310" y="10" width="110" height="26" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="365" y="27">Orchestrator</text>
+        <rect x="465" y="10" width="100" height="26" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="515" y="27">Gateway</text>
+        <rect x="605" y="10" width="100" height="26" rx="5" fill="#fff" stroke="#059669" stroke-width="1.5"/><text x="655" y="27">Agent</text>
+      </g>
+      <g stroke="#cbd5e1" stroke-dasharray="3 3"><line x1="70" y1="36" x2="70" y2="350"/><line x1="215" y1="36" x2="215" y2="350"/><line x1="365" y1="36" x2="365" y2="350"/><line x1="515" y1="36" x2="515" y2="350"/><line x1="655" y1="36" x2="655" y2="350"/></g>
+      <g stroke="#334155" stroke-width="1.3" font-size="9.5" fill="#0f172a">
+        <line x1="70" y1="62" x2="213" y2="62" marker-end="url(#b)"/><text x="80" y="57" stroke="none">POST /workspaces/{id}/sessions</text>
+        <line x1="215" y1="90" x2="363" y2="90" marker-end="url(#b)"/><text x="225" y="85" stroke="none">Acquire(ws, template)</text>
+        <line x1="365" y1="118" x2="653" y2="118" marker-end="url(#b)"/><text x="375" y="113" stroke="none">docker run --network none … (if not running) · wait for socket</text>
+        <line x1="363" y1="146" x2="217" y2="146" marker-end="url(#b)"/><text x="235" y="141" stroke="none">route {sandbox, addr}</text>
+        <line x1="213" y1="174" x2="72" y2="174" marker-end="url(#b)"/><text x="80" y="169" stroke="none">{token (5 min, single use)}</text>
+        <line x1="70" y1="204" x2="513" y2="204" marker-end="url(#b)"/><text x="80" y="199" stroke="none">WSS /session?token=…  (Origin checked, JWT verified, jti burned)</text>
+        <line x1="515" y1="232" x2="653" y2="232" marker-end="url(#b)"/><text x="522" y="227" stroke="none">dial · agent.auth</text>
+        <line x1="70" y1="262" x2="653" y2="262" marker-end="url(#b)"/><text x="80" y="257" stroke="none">hello</text>
+        <line x1="653" y1="288" x2="72" y2="288" marker-end="url(#b)"/><text x="420" y="283" stroke="none">welcome {sandbox, limits}</text>
+        <line x1="70" y1="316" x2="653" y2="316" marker-end="url(#b)"/><text x="80" y="311" stroke="none">fs.list (recursive) · term.attach / term.open · open default file</text>
+      </g>
+    </svg>
+    <figcaption>Figure 3. Opening a workspace. Measured: sandbox ready in about 470 ms from cold.</figcaption>
+  </figure>
+
+  <h3>6.2 Run (Ctrl+Enter)</h3>
+  <ol>
+    <li>The browser flushes dirty buffers (they're usually saved already by the 400 ms autosave), clears Output, and allocates a channel.</li>
+    <li><code>run.start {file, stdin, interactive}</code> → the agent resolves a plan from the file extension.</li>
+    <li>C/C++: the cache key is <code>sha256(compiler version + flags + source + sibling headers)</code>. A hit skips compilation. A miss compiles to <code>&lt;key&gt;.tmp</code>, renames it into place, and streams compiler output.</li>
+    <li>The program is spawned in its own process group under <code>ulimit</code>, with a wall-time timer and output budget. stdout and stderr are streamed as they arrive.</li>
+    <li><code>run.exit {code, signal, wall_ms, cpu_ms, max_rss_kb, verdict, compile_ms, cached}</code>.</li>
+  </ol>
+
+  <h3>6.3 Terminal resume after a reload</h3>
+  <p>Each <code>term.out</code> carries <code>seq</code>, the absolute byte offset of the end of that chunk. The browser stores <code>term_id</code> per workspace in sessionStorage and remembers the last rendered offset. After a reload or reconnect it sends <code>term.attach {term_id, last_seq}</code>, and the agent replays only the missing bytes from its 256 KB ring. The browser e2e test checks this by confirming that shell history survives a page reload.</p>
+</section>
+
+<!-- ============================== 7 ============================== -->
+<section>
+  <h2><span class="num">7</span>Sandbox design</h2>
+  <h3>7.1 Isolation runtimes (one interface)</h3>
+<pre>type Runtime interface {
+    Boot(ctx, SandboxSpec) (SandboxHandle, error)
+    Attach(ctx, SandboxHandle, WorkspaceVolume) error
+    Snapshot(ctx, SandboxHandle) (SnapshotRef, error)
+    Stop(ctx, SandboxHandle) error
+    Dial(ctx, SandboxHandle) (net.Conn, error)   // to the agent
+    Alive(ctx, SandboxHandle) bool
+    List(ctx) ([]SandboxHandle, error)          // scoped to this node
+}</pre>
+  <table>
+    <thead><tr><th></th><th>Docker + runc</th><th>Docker + gVisor</th><th>Firecracker</th></tr></thead>
+    <tbody>
+      <tr><td><b>Use</b></td><td>Local development only</td><td>Dev on Linux, single server</td><td>Multi-node production</td></tr>
+      <tr><td><b>Boundary</b></td><td class="muted">Shared kernel (not safe)</td><td>User-space kernel</td><td>Hardware virtualization (KVM)</td></tr>
+      <tr><td><b>Agent address</b></td><td><code>docker-exec://</code></td><td><code>docker-exec://</code> / <code>unix://</code></td><td><code>tcp://</code> node daemon → vsock</td></tr>
+      <tr><td><b>Status</b></td><td><span class="pill done">DONE</span></td><td><span class="pill done">DONE</span> (<code>--runtime runsc</code>)</td><td><span class="pill todo">PHASE 8</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.2 Lifecycle</h3>
+  <figure>
+    <svg viewBox="0 0 720 140" width="100%">
+      <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
+      <g font-size="10.5" font-weight="700" text-anchor="middle">
+        <rect x="10" y="45" width="95" height="40" rx="20" fill="#f1f5f9" stroke="#64748b"/><text x="57" y="69">Booting</text>
+        <rect x="145" y="45" width="95" height="40" rx="20" fill="#ecfdf5" stroke="#059669"/><text x="192" y="69">Active</text>
+        <rect x="290" y="45" width="95" height="40" rx="20" fill="#fffbeb" stroke="#b45309"/><text x="337" y="69">Idle</text>
+        <rect x="435" y="45" width="110" height="40" rx="20" fill="#f1f5f9" stroke="#64748b"/><text x="490" y="69">Stopped</text>
+        <rect x="590" y="45" width="115" height="40" rx="20" fill="#fef2f2" stroke="#b91c1c"/><text x="647" y="69">Purged</text>
+      </g>
+      <g stroke="#334155" stroke-width="1.3" fill="none" font-size="9" >
+        <line x1="105" y1="65" x2="143" y2="65" marker-end="url(#c)"/>
+        <line x1="240" y1="58" x2="288" y2="58" marker-end="url(#c)"/>
+        <line x1="288" y1="74" x2="242" y2="74" marker-end="url(#c)"/>
+        <line x1="385" y1="65" x2="433" y2="65" marker-end="url(#c)"/>
+        <line x1="545" y1="65" x2="588" y2="65" marker-end="url(#c)"/>
+        <path d="M490 85 C490 125, 57 125, 57 87" marker-end="url(#c)"/>
+      </g>
+      <g font-size="8.5" fill="#475569" text-anchor="middle">
+        <text x="124" y="38">socket ready</text>
+        <text x="264" y="38">0 sessions</text>
+        <text x="264" y="96">session opens</text>
+        <text x="409" y="38">idle timeout</text>
+        <text x="567" y="38">delete ws</text>
+        <text x="270" y="134">next open: new sandbox, same volume (workspace files persist)</text>
+      </g>
+    </svg>
+    <figcaption>Figure 4. Sandbox lifecycle in v0.1. Warm pools (phase 7) will add a pre-booted "Warm" state ahead of Booting.</figcaption>
+  </figure>
+
+  <h3>7.3 Resource limits</h3>
+  <table>
+    <thead><tr><th>Limit</th><th>Per sandbox</th><th>Per Run (default)</th><th>Enforced by</th></tr></thead>
+    <tbody>
+      <tr><td>CPU</td><td>2 vCPU</td><td>10 s CPU time</td><td>Docker <code>--cpus</code>; <code>ulimit -t</code> (soft → SIGXCPU = TLE, hard +1 s)</td></tr>
+      <tr><td>Memory</td><td>2 GiB (no swap)</td><td>512 MiB</td><td>Docker; for native code <code>ulimit -v</code>; max RSS checked after the run for every language</td></tr>
+      <tr><td>Processes</td><td>512</td><td>—</td><td><code>--pids-limit</code> (per-run cgroup in phase 7)</td></tr>
+      <tr><td>Wall time</td><td>—</td><td>10 s (max 120 s)</td><td>Agent timer → process-group SIGKILL</td></tr>
+      <tr><td>Output</td><td>—</td><td>4 MiB</td><td>Agent budget → kill → OLE</td></tr>
+      <tr><td>Network</td><td colspan="2"><code>--network none</code>; <code>NET_RAW</code> dropped</td><td>Docker (proxy in phase 3)</td></tr>
+    </tbody>
+  </table>
+  <h3>7.4 Persistence</h3>
+  <p>Each workspace gets two named Docker volumes: <code>unpilot-ws-&lt;id&gt;</code> mounted at <code>/workspace</code> and <code>unpilot-cache-&lt;id&gt;</code> mounted at <code>/var/cache/unpilot</code> (binary cache, ccache). Both outlive the container, so stopping a sandbox is durable on a single host. Chunked snapshots to object storage (for cross-node moves) are planned for phase 8.</p>
+</section>
+
+<!-- ============================== 8 ============================== -->
+<section class="flow" style="margin-top:8mm">
+  <h2><span class="num">8</span>Execution pipeline and performance</h2>
+  <h3>8.1 Per-language plans</h3>
+  <table>
+    <thead><tr><th style="width:16%">Language</th><th>Command</th><th style="width:30%">Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Python</td><td><code>.venv/bin/python</code> or <code>python3 -X frozen_modules=on file</code></td><td>Unbuffered output for live streaming</td></tr>
+      <tr><td>JavaScript</td><td><code>node file</code></td><td>ESM/CJS from <code>package.json</code></td></tr>
+      <tr><td>TypeScript</td><td><code>tsx file</code></td><td>Falls back to <code>node --experimental-strip-types</code></td></tr>
+      <tr><td>C++ / C</td><td><code>g++ -std=c++20</code> / <code>gcc -std=c17</code> <code>-O0 -g -Wall -Wextra -fuse-ld=mold</code></td><td>Release profile uses <code>-O2</code>; binary cache</td></tr>
+      <tr><td>Shell · HTML / MD</td><td><code>bash file</code> · HTML and Markdown are not run; they open in the preview pane</td><td>—</td></tr>
+    </tbody>
+  </table>
+  <h3>8.2 Verdicts</h3>
+  <p><span class="pill done">OK</span> <span class="pill done">AC</span> <span class="pill miss">WA</span> <span class="pill miss">RE</span> <span class="pill miss">CE</span> <span class="pill part">TLE</span> <span class="pill part">MLE</span> <span class="pill part">OLE</span> <span class="pill todo">KILLED</span>. The test runner compares output while ignoring trailing whitespace on each line and trailing blank lines, and reports the first differing line.</p>
+  <h3>8.3 Measured latency vs. targets</h3>
+  <p class="small muted">Client-observed through the full path (browser protocol → Vite proxy → gateway → docker-exec bridge → agent), on the development machine with Docker Desktop.</p>
+  <table>
+    <thead><tr><th>Action</th><th>Target p50</th><th>Measured</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Python "hello world" Run</td><td>&lt; 150 ms</td><td>13–28 ms</td><td><span class="pill done">MET</span></td></tr>
+      <tr><td>Node "hello world" Run</td><td>&lt; 150 ms</td><td>32–143 ms</td><td><span class="pill done">MET</span></td></tr>
+      <tr><td>C++ unchanged re-run</td><td>&lt; 100 ms</td><td>5–6 ms</td><td><span class="pill done">MET</span></td></tr>
+      <tr><td>Terminal keystroke echo</td><td>&lt; 30 ms + RTT</td><td>18–19 ms</td><td><span class="pill done">MET</span></td></tr>
+      <tr><td>C++ single-file compile + run</td><td>&lt; 900 ms</td><td>2.25–2.55 s</td><td><span class="pill miss">MISSED</span></td></tr>
+      <tr><td>Open workspace (cold, no warm pool)</td><td>&lt; 1.5 s</td><td>≈ 0.47 s</td><td><span class="pill done">MET</span></td></tr>
+    </tbody>
+  </table>
+  <p class="small"><b>C++ compile gap:</b> parsing <code>&lt;bits/stdc++.h&gt;</code> dominates. The fix is a precompiled header plus ccache (phase 7; see Section 16).</p>
+</section>
+
+<!-- ============================== 9 ============================== -->
+<section>
+  <h2><span class="num">9</span>AI-free enforcement</h2>
+  <p>"No AI" is a stack of independent controls, so one failure (a bug, a bad extension, an allowlist mistake) doesn't open a path for AI.</p>
+  <figure>
+    <svg viewBox="0 0 720 250" width="100%">
+      <g font-size="10.5">
+        <rect x="20" y="10" width="680" height="40" rx="6" fill="#ecfdf5" stroke="#059669"/><text x="34" y="35" font-weight="700">1  Product</text><text x="200" y="35" fill="#334155">No AI code paths · Monaco inline suggestions off · completions only from words / built-in services / LSP</text>
+        <rect x="20" y="58" width="680" height="40" rx="6" fill="#ecfdf5" stroke="#059669"/><text x="34" y="83" font-weight="700">2  Sandbox network</text><text x="200" y="83" fill="#334155">v0.1: --network none (nothing reachable) · v0.3: allowlist proxy + AI blocklist re-check + DNS NXDOMAIN</text>
+        <rect x="20" y="106" width="680" height="40" rx="6" fill="#ecfdf5" stroke="#059669"/><text x="34" y="131" font-weight="700">3  Browser CSP</text><text x="200" y="131" fill="#334155">connect-src 'self' (+ gateway) · previews in opaque-origin iframes · Caddy production policy</text>
+        <rect x="20" y="154" width="680" height="40" rx="6" fill="#f1f5f9" stroke="#94a3b8"/><text x="34" y="179" font-weight="700">4  Extensions</text><text x="200" y="179" fill="#334155">Curated signed registry · iframe with default-src 'none' · capability RPC   (phase 6)</text>
+        <rect x="20" y="202" width="680" height="40" rx="6" fill="#f1f5f9" stroke="#94a3b8"/><text x="34" y="227" font-weight="700">5  Edit provenance</text><text x="200" y="227" fill="#334155">typed / pasted / ide_action / unknown · revert unknown inserts in Focus &amp; Interview   (phase 5)</text>
+      </g>
+    </svg>
+    <figcaption>Figure 5. Enforcement layers. Green: active in v0.1. Grey: designed and scheduled.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th style="width:22%">Layer</th><th style="width:14%">Status</th><th>Evidence today</th></tr></thead>
+    <tbody>
+      <tr><td>1 Product</td><td><span class="pill done">ACTIVE</span></td><td>No AI dependencies or providers; <code>inlineSuggest: {enabled:false}</code></td></tr>
+      <tr><td>2 Sandbox network</td><td><span class="pill done">ACTIVE</span> (strict)</td><td>Smoke test: api.openai.com, api.anthropic.com and generativelanguage.googleapis.com are all unreachable from inside the sandbox</td></tr>
+      <tr><td>3 Browser CSP</td><td><span class="pill done">ACTIVE</span></td><td>Dev server sends <code>connect-src 'self'</code>; production policy in <code>infra/caddy/Caddyfile</code></td></tr>
+      <tr><td>4 Extensions</td><td><span class="pill todo">PLANNED</span></td><td>No extension loading exists yet, so this path is currently closed</td></tr>
+      <tr><td>5 Edit provenance</td><td><span class="pill todo">PLANNED</span></td><td>The practice mode is stored per workspace; classification and revert come in phase 5</td></tr>
+    </tbody>
+  </table>
+  <h3>Blocked AI endpoints (<code>infra/egress/ai-blocklist.txt</code>)</h3>
+  <p class="small">OpenAI (<code>*.openai.com</code>, chatgpt.com), Anthropic (<code>*.anthropic.com</code>, claude.ai), Google (Gemini, Vertex), GitHub Copilot, Mistral, Cohere, Groq, Together, OpenRouter, DeepSeek, xAI, Perplexity, Fireworks, Hugging Face (models), Codeium/Windsurf, Tabnine, Supermaven, Sourcegraph, Cursor, Replicate, Ollama. The blocklist is checked <b>after</b> the allowlist and always wins (ADR-007).</p>
+  <div class="callout"><b>Honest limit.</b> Unpilot can't stop someone reading ChatGPT on a phone and retyping the answer. It removes AI from the environment and makes shortcuts visible: it's a commitment device, not proctoring.</div>
+</section>
+
+<!-- ============================== 10 ============================== -->
+<section>
+  <h2><span class="num">10</span>Security and threat model</h2>
+  <table>
+    <thead><tr><th style="width:20%">Threat</th><th style="width:26%">Example</th><th>Mitigation (✓ implemented · ◌ planned)</th></tr></thead>
+    <tbody>
+      <tr><td>Sandbox escape</td><td>Kernel exploit from user code</td><td>✓ gVisor runtime option · ◌ Firecracker + jailer in production · dev runc flagged in the UI</td></tr>
+      <tr><td>Lateral movement</td><td>Scanning other sandboxes</td><td>✓ <code>--network none</code> (no interfaces besides loopback)</td></tr>
+      <tr><td>Metadata theft</td><td><code>curl 169.254.169.254</code></td><td>✓ No route · ◌ host nftables drop with the proxy</td></tr>
+      <tr><td>AI bypass via network</td><td>openai SDK, CLI agents</td><td>✓ No network · ◌ allowlist + blocklist + DNS</td></tr>
+      <tr><td>Session hijack</td><td>Stolen WS URL</td><td>✓ 5-minute JWT bound to workspace + sandbox · single use · Origin check</td></tr>
+      <tr><td>Forged agent access</td><td>Browser sends <code>agent.auth</code></td><td>✓ Gateway drops it · random per-sandbox agent token · removed from the environment of user processes</td></tr>
+      <tr><td>CSRF</td><td>Cross-site POST</td><td>✓ SameSite=Strict cookies · Origin check · JSON-only bodies</td></tr>
+      <tr><td>Cross-tenant access</td><td>Open another user's workspace</td><td>✓ Owner check → 404 (tested)</td></tr>
+      <tr><td>XSS from previews</td><td>User HTML reads IDE cookies</td><td>✓ <code>sandbox="allow-scripts"</code> without same-origin (opaque origin) · Markdown HTML disabled</td></tr>
+      <tr><td>Path traversal</td><td><code>fs.read ../../etc/passwd</code></td><td>✓ Paths cleaned and confined to the workspace root (tested)</td></tr>
+      <tr><td>Resource abuse</td><td>Fork bomb, <code>yes</code>, infinite loop</td><td>✓ pids limit, CPU/wall/output limits, 1 MB terminal flow-control window · ◌ per-run cgroups</td></tr>
+      <tr><td>Rogue orchestrator</td><td>Second node reaps foreign sandboxes</td><td>✓ <code>unpilot.node</code> label scoping (bug found and fixed during testing)</td></tr>
+      <tr><td>Data loss</td><td>Container removed</td><td>✓ Named volumes persist · ◌ off-host snapshots</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== 11 ============================== -->
+<section>
+  <h2><span class="num">11</span>Data model and storage</h2>
+  <p>PostgreSQL holds control-plane data only. <b>File contents are never stored in the database.</b> Migrations are embedded in the binary and applied once each at startup (<code>schema_migrations</code>).</p>
+  <table>
+    <thead><tr><th style="width:22%">Table</th><th>Key columns</th><th style="width:18%">Used in v0.1</th></tr></thead>
+    <tbody>
+      <tr><td><code>users</code></td><td>id, email (citext, unique), display_name, auth_provider</td><td><span class="pill done">YES</span></td></tr>
+      <tr><td><code>workspaces</code></td><td>id, owner_id, name, template, language_hint, practice_mode ∈ {normal, focus, interview}, paste_policy ∈ {allow, log, limit, block}, disk_quota_gb</td><td><span class="pill done">YES</span></td></tr>
+      <tr><td><code>sessions</code></td><td>id, workspace_id, sandbox_id, user_id, started_at, ended_at</td><td><span class="pill done">YES</span></td></tr>
+      <tr><td><code>sandboxes</code>, <code>nodes</code></td><td>runtime, state, timestamps, capacity</td><td><span class="pill todo">SCHEMA</span></td></tr>
+      <tr><td><code>runs</code>, <code>practice_reports</code></td><td>verdicts, timings, chars typed/pasted, flagged edits</td><td><span class="pill todo">SCHEMA</span></td></tr>
+      <tr><td><code>snapshots</code></td><td>manifest_key, size_bytes, reason</td><td><span class="pill todo">SCHEMA</span></td></tr>
+      <tr><td><code>extensions</code>, <code>extension_versions</code>, <code>user_extensions</code></td><td>registry, signatures, reviews, per-user enablement</td><td><span class="pill todo">SCHEMA</span></td></tr>
+    </tbody>
+  </table>
+  <h3>Redis keys</h3>
+  <table>
+    <thead><tr><th style="width:30%">Key</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td><code>sandbox:&lt;id&gt;</code></td><td>JSON route: workspace, node, addr, agent token, runtime, last_active, sessions</td></tr>
+      <tr><td><code>ws-sandbox:&lt;workspace&gt;</code></td><td>Sandbox id bound to the workspace</td></tr>
+      <tr><td><code>sandboxes</code></td><td>Set of all sandbox ids</td></tr>
+      <tr><td><code>used:jti:&lt;id&gt;</code></td><td>Single-use token marker (TTL = token lifetime + 1 min)</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">Both the store and the router have in-memory implementations behind the same interfaces. The all-in-one dev binary uses them, so local development needs only Docker.</p>
+</section>
+
+<!-- ============================== 12 ============================== -->
+<section>
+  <h2><span class="num">12</span>Frontend architecture</h2>
+  <div class="grid2">
+    <div class="card"><h4>State</h4><p>A Zustand store (<code>state/ide.ts</code>) holds session objects, tree, tabs, dirty flags, run/test state and notices. TanStack Query handles REST data such as the user, workspaces and templates. Run output goes through a small sink (<code>state/output.ts</code>) so the store never holds DOM objects.</p></div>
+    <div class="card"><h4>Routing</h4><p>Hash routes: <code>#/</code> lists workspaces (or shows the login screen on 401); <code>#/w/&lt;id&gt;</code> opens the IDE. React StrictMode is deliberately off, because its dev-only double mount would orphan an extra PTY per terminal tab.</p></div>
+    <div class="card"><h4>Layout</h4><p>Header (Run / Stop / Tests) · resizable explorer · tabs and editor with an optional preview · resizable bottom panel (Terminal · Output · Tests) · status bar showing connection, runtime, the AI-free marker, ports and practice mode. Splitter sizes are kept in localStorage.</p></div>
+    <div class="card"><h4>Keyboard</h4><p><code>Ctrl+Enter</code> run · <code>Ctrl+Shift+Enter</code> tests · <code>Ctrl+P</code> go to file · <code>Ctrl+S</code> save now · <code>Ctrl+`</code> terminal. Compiler locations and Python tracebacks in terminal or output are clickable and open the file at that line.</p></div>
+  </div>
+  <h3>Bundle</h3>
+  <p>The production build is about 4.2 MB minified (1.1 MB gzipped), mostly Monaco. Phase 7 adds lazy-loading of Monaco language modes and code splitting.</p>
+</section>
+
+<!-- ============================== 13 ============================== -->
+<section>
+  <h2><span class="num">13</span>Repository breakdown</h2>
+<pre>unpilot/
+├── apps/web/                 React + Monaco + xterm.js IDE          (23 files, ~2.8k lines)
+│   ├── src/session/          socket client, fs client (+ tests)
+│   ├── src/editor/           Monaco setup, documents, languages
+│   ├── src/state/            Zustand store, output sink
+│   ├── src/ide/              layout, tree, editor, terminal, output, tests, preview
+│   └── e2e/                  Playwright core-loop test
+├── services/                 Go control plane                       (25 files, ~3.2k lines)
+│   ├── cmd/                  api · gateway · orchestrator · unpilot-dev · unpilot-smoke
+│   └── internal/             api · gateway · orchestrator · sandbox · router · store
+│                             token · config · wire
+├── agent/                    in-sandbox Go agent                    (28 files, ~3.2k lines)
+│   ├── cmd/unpilot-agent/    serve + bridge
+│   └── internal/             session · term · fsvc · runner · ports
+├── packages/protocol/        spec/messages.json → TS + Go codegen   (~1.1k lines)
+├── images/base/              Dockerfile, shell profile, 6 templates
+├── infra/
+│   ├── compose/dev.yml       Postgres 16, Valkey 8, MinIO
+│   ├── egress/               allowlist.txt, ai-blocklist.txt
+│   └── caddy/Caddyfile       production edge + CSP
+├── docs/                     development.md, ADRs, this document
+├── .github/workflows/ci.yml  go · web · e2e (with gVisor)
+├── Makefile · go.work · pnpm-workspace.yaml · .env.example
+└── README.md · ARCHITECTURE.md</pre>
+  <h3>Technology choices</h3>
+  <table>
+    <thead><tr><th style="width:24%">Layer</th><th>Choice</th></tr></thead>
+    <tbody>
+      <tr><td>Frontend</td><td>React 19, TypeScript 5, Vite 6, Monaco 0.52, xterm.js 5 (WebGL), Zustand 5, TanStack Query 5, Tailwind CSS 4, markdown-it</td></tr>
+      <tr><td>Control plane</td><td>Go 1.26: net/http (1.22+ routing), coder/websocket, golang-jwt v5, pgx v5, go-redis v9</td></tr>
+      <tr><td>Agent</td><td>Go 1.23+ static binary: creack/pty, fsnotify, msgpack v5</td></tr>
+      <tr><td>Isolation</td><td>Docker (+ gVisor runsc); Firecracker planned</td></tr>
+      <tr><td>Data</td><td>PostgreSQL 16, Redis/Valkey, S3-compatible storage (planned)</td></tr>
+      <tr><td>Testing</td><td>go test (-race), Vitest, Playwright, custom smoke client</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== 14 ============================== -->
+<section>
+  <h2><span class="num">14</span>Testing and verification</h2>
+  <table>
+    <thead><tr><th style="width:22%">Suite</th><th>What it proves</th><th style="width:14%">Result</th></tr></thead>
+    <tbody>
+      <tr><td>Protocol (Go + TS)</td><td>Frame round-trip, raw bytes, u32 seq, stream framing, malformed input, byte-identical Go↔TS fixture, generated code up to date</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Agent: term</td><td>Replay ring correctness, including wraparound</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Agent: fsvc</td><td>Root confinement, CRUD, ignored dirs, search, watcher (incl. new-dir race), seeding idempotence and traversal</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Agent: runner (Linux)</td><td>C++ compile + cache hit, CE, RE (SIGABRT), wall TLE, CPU TLE, OLE, native MLE, batch AC/WA, comparator</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Agent: session (Linux)</td><td>Bad token rejected; hello/fs/run over a socket; real PTY echo; disconnect → re-attach without duplicate replay</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Services: api</td><td>Workspace lifecycle, agent token never leaked, cross-user 404, CSRF (foreign Origin, form bodies)</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Services: gateway</td><td>agent.auth injected, forged agent.auth dropped, relay, replay rejected, bad origin, token/workspace mismatch</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Services: orchestrator</td><td>Reuse, dead-sandbox replacement, concurrent acquire boots once, idle reaping</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Services: token</td><td>Round trip, cookie ≠ gateway audience, expiry, wrong key, short secret</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Web: socket</td><td>Id correlation, channel routing, reconnect with a fresh ticket</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Smoke (live stack)</td><td>Full API → gateway → real sandbox; latencies; AI endpoints unreachable. Run on both in-memory and Postgres + Redis topologies.</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Browser e2e</td><td>Login → C++ template → Run with stdin → 2/2 tests → compile error → fix → terminal file appears in explorer → reload keeps the same shell → cleanup</td><td><span class="pill done">PASS</span></td></tr>
+      <tr><td>Race detector</td><td>All agent packages on Linux with <code>-race</code></td><td><span class="pill done">CLEAN</span></td></tr>
+    </tbody>
+  </table>
+  <h3>Defects found by these tests and fixed</h3>
+  <ul>
+    <li><b>Terminals didn't re-attach after reload.</b> The panel restored its state before the workspace id was known and overwrote the saved terminal id. Found by the browser e2e test.</li>
+    <li><b>CPU limit reported as runtime error.</b> dash's <code>ulimit -t</code> sets the soft and hard limits together, so the kernel sent SIGKILL instead of SIGXCPU.</li>
+    <li><b>Watcher missed files in brand-new directories</b> created faster than the watch was added.</li>
+    <li><b>Orchestrators sharing a Docker host</b> could reconcile and reap each other's sandboxes. Fixed with node labels.</li>
+    <li><b>Go and TS msgpack integer encodings differed</b> (fixed-width vs. compact). Fixed and pinned with a byte-level fixture.</li>
+  </ul>
+</section>
+
+<!-- ============================== 15 ============================== -->
+<section>
+  <h2><span class="num">15</span>Deployment topology</h2>
+  <div class="grid2">
+    <div class="card">
+      <h4>Stage 1: single server (personal / small group)</h4>
+      <svg viewBox="0 0 320 220" width="100%">
+        <rect x="5" y="5" width="310" height="210" rx="8" fill="none" stroke="#94a3b8" stroke-dasharray="4 3"/>
+        <text x="160" y="22" text-anchor="middle" font-size="10" fill="#64748b" font-weight="700">ONE LINUX VPS (e.g. 4 vCPU / 8 GB)</text>
+        <rect x="20" y="35" width="280" height="28" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="160" y="53" text-anchor="middle" font-size="10">Caddy :443 — TLS, CSP, static web</text>
+        <rect x="20" y="73" width="85" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="62" y="92" text-anchor="middle" font-size="10">api</text>
+        <rect x="117" y="73" width="85" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="159" y="92" text-anchor="middle" font-size="10">gateway</text>
+        <rect x="214" y="73" width="86" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="257" y="92" text-anchor="middle" font-size="10">orchestrator</text>
+        <rect x="20" y="113" width="280" height="38" rx="5" fill="#fff" stroke="#059669" stroke-width="1.5"/><text x="160" y="130" text-anchor="middle" font-size="10" font-weight="700">Docker + gVisor sandboxes</text><text x="160" y="144" text-anchor="middle" font-size="9" fill="#475569">named volumes per workspace</text>
+        <rect x="20" y="161" width="85" height="28" rx="5" fill="#fff" stroke="#94a3b8"/><text x="62" y="179" text-anchor="middle" font-size="9.5">Postgres</text>
+        <rect x="117" y="161" width="85" height="28" rx="5" fill="#fff" stroke="#94a3b8"/><text x="159" y="179" text-anchor="middle" font-size="9.5">Redis</text>
+        <rect x="214" y="161" width="86" height="28" rx="5" fill="#fef2f2" stroke="#b91c1c"/><text x="257" y="179" text-anchor="middle" font-size="9.5">egress proxy</text>
+        <text x="160" y="206" text-anchor="middle" font-size="8.5" fill="#64748b">daily pg_dump + off-site volume backup</text>
+      </svg>
+    </div>
+    <div class="card">
+      <h4>Stage 2: multi-node (public)</h4>
+      <svg viewBox="0 0 320 220" width="100%">
+        <rect x="10" y="8" width="300" height="26" rx="5" fill="#f8fafc" stroke="#94a3b8"/><text x="160" y="25" text-anchor="middle" font-size="10">Load balancer / Caddy cluster · CDN for web</text>
+        <rect x="10" y="44" width="92" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="56" y="63" text-anchor="middle" font-size="9.5">API ×2</text>
+        <rect x="114" y="44" width="92" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="160" y="63" text-anchor="middle" font-size="9.5">Gateway ×2</text>
+        <rect x="218" y="44" width="92" height="30" rx="5" fill="#ecfdf5" stroke="#059669"/><text x="264" y="63" text-anchor="middle" font-size="9.5">Orchestrator ×2</text>
+        <rect x="10" y="84" width="145" height="26" rx="5" fill="#fff" stroke="#94a3b8"/><text x="82" y="101" text-anchor="middle" font-size="9">Postgres primary + replica</text>
+        <rect x="165" y="84" width="145" height="26" rx="5" fill="#fff" stroke="#94a3b8"/><text x="237" y="101" text-anchor="middle" font-size="9">Redis / Valkey</text>
+        <g font-size="9" text-anchor="middle">
+          <rect x="10" y="122" width="92" height="74" rx="6" fill="#fff" stroke="#334155"/><text x="56" y="138" font-weight="700">KVM host 1</text><text x="56" y="154" fill="#475569">node daemon</text><text x="56" y="168" fill="#475569">Firecracker VMs</text><text x="56" y="182" fill="#b91c1c">proxy + caches</text>
+          <rect x="114" y="122" width="92" height="74" rx="6" fill="#fff" stroke="#334155"/><text x="160" y="138" font-weight="700">KVM host 2</text><text x="160" y="154" fill="#475569">node daemon</text><text x="160" y="168" fill="#475569">Firecracker VMs</text><text x="160" y="182" fill="#b91c1c">proxy + caches</text>
+          <rect x="218" y="122" width="92" height="74" rx="6" fill="#fff" stroke="#334155"/><text x="264" y="138" font-weight="700">KVM host N</text><text x="264" y="154" fill="#475569">node daemon</text><text x="264" y="168" fill="#475569">Firecracker VMs</text><text x="264" y="182" fill="#b91c1c">proxy + caches</text>
+        </g>
+        <text x="160" y="212" text-anchor="middle" font-size="8.5" fill="#64748b">gateway ↔ node daemon over mTLS · S3 snapshots</text>
+      </svg>
+    </div>
+  </div>
+  <h3>Domains</h3>
+  <table>
+    <thead><tr><th style="width:30%">Domain</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>app.&lt;domain&gt;</code></td><td>IDE web app and <code>/api</code></td></tr>
+      <tr><td><code>gw.&lt;domain&gt;</code></td><td>Session WebSocket</td></tr>
+      <tr><td><code>*.preview.&lt;domain&gt;</code></td><td>Port forwarding and live preview (separate origin, wildcard TLS)</td></tr>
+      <tr><td><code>ext.&lt;usercontent-domain&gt;</code></td><td>Extension UI iframes (different registrable domain)</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">KVM hosts must be bare metal or <code>.metal</code> instances, because Firecracker needs <code>/dev/kvm</code>. Infrastructure as code: Terraform (servers, DNS, buckets) and Ansible (KVM hosts, jailer, nftables).</p>
+</section>
+
+<!-- ============================== 16 ============================== -->
+<section>
+  <h2><span class="num">16</span>Roadmap and status</h2>
+  <table>
+    <thead><tr><th style="width:30%">Phase</th><th style="width:13%">Status</th><th>Delivered / remaining</th></tr></thead>
+    <tbody>
+      <tr><td><b>0</b> Skeleton</td><td><span class="pill done">DONE</span></td><td>Monorepo, protocol + codegen, compose, CI, Makefile, env template</td></tr>
+      <tr><td><b>1</b> Sandbox + terminal</td><td><span class="pill done">DONE</span></td><td>Base image, agent PTY + fs, Docker/gVisor runtime, gateway relay, xterm.js; reload keeps terminals</td></tr>
+      <tr><td><b>2</b> Editor + Run</td><td><span class="pill done">DONE</span></td><td>Monaco, file tree, fs sync, Run for Python/JS/TS/C/C++/bash, stdin, limits, test runner</td></tr>
+      <tr><td><b>3</b> Egress lockdown</td><td><span class="pill part">PARTIAL</span></td><td><i>Done:</i> no-network sandboxes, allow/block lists as data. <i>Remaining:</i> allowlist proxy, DNS resolver, nftables, package caches (devpi, Verdaccio, apt-cacher-ng), full <code>make egress-test</code> matrix</td></tr>
+      <tr><td><b>4</b> LSP + previews</td><td><span class="pill part">PARTIAL</span></td><td><i>Done:</i> HTML/Markdown preview. <i>Remaining:</i> LSP bridge for 5 servers, formatters, RST/AsciiDoc/Mermaid/KaTeX, port forwarding</td></tr>
+      <tr><td><b>5</b> Practice layer</td><td><span class="pill todo">PLANNED</span></td><td>Mode enforcement, edit provenance, paste policy, session reports</td></tr>
+      <tr><td><b>6</b> Extensions</td><td><span class="pill todo">PLANNED</span></td><td>SDK, iframe host, capability RPC, registry + review, <code>.vsix</code> static import</td></tr>
+      <tr><td><b>7</b> Speed</td><td><span class="pill todo">PLANNED</span></td><td>Warm pools, C++ PCH + ccache, per-run cgroups, bundle splitting, <code>make bench</code></td></tr>
+      <tr><td><b>8</b> Deploy</td><td><span class="pill todo">PLANNED</span></td><td>OIDC + magic-link auth, production compose, backups, monitoring, snapshots, Firecracker</td></tr>
+    </tbody>
+  </table>
+  <h3>Recommended next steps</h3>
+  <ol>
+    <li><b>Phase 3 egress proxy.</b> It unlocks <code>pip</code>/<code>npm</code> while keeping AI endpoints blocked. This is the biggest functional gap.</li>
+    <li><b>C++ precompiled header.</b> It's the only README latency target missed so far.</li>
+    <li><b>LSP bridge.</b> The message types are already reserved in the protocol.</li>
+    <li><b>Linux host with gVisor</b> for anyone other than the developer using the system.</li>
+  </ol>
+</section>
+
+<!-- ============================== 17 ============================== -->
+<section>
+  <h2><span class="num">17</span>Architecture decision records</h2>
+  <table>
+    <thead><tr><th style="width:7%">ADR</th><th style="width:31%">Decision</th><th style="width:24%">Alternatives</th><th>Rationale</th></tr></thead>
+    <tbody>
+      <tr><td>001</td><td>Server-side sandboxes as the execution engine</td><td>Pyodide, WebContainers, Wasm Clang</td><td>A real terminal, apt, native toolchains and arbitrary packages need real Linux. Browser runtimes are kept for a future offline mode.</td></tr>
+      <tr><td>002</td><td>gVisor in dev, Firecracker in prod, one interface</td><td>Plain Docker; Kata; Firecracker only</td><td>Plain Docker isn't a safe boundary; gVisor runs on any VPS; Firecracker gives VM isolation.</td></tr>
+      <tr><td>003</td><td>Monaco plus a custom shell</td><td>code-server, Theia, CodeMirror 6</td><td>Full control over every code path that can insert text.</td></tr>
+      <tr><td>004</td><td>Own extension API + static <code>.vsix</code> import</td><td>OpenVSCode + Open VSX</td><td>Open VSX has many AI extensions with full network access; a capability-based API is enforceable.</td></tr>
+      <tr><td>005</td><td>Go for the control plane and agent</td><td>Node.js, Rust</td><td>Static binaries, strong concurrency for relaying, mature Docker/Firecracker SDKs.</td></tr>
+      <tr><td>006</td><td>Single multiplexed WebSocket per session</td><td>Socket per terminal/LSP; gRPC-web</td><td>Fewer handshakes, one auth check, one resume path.</td></tr>
+      <tr><td>007</td><td>Deny-by-default allowlist plus AI blocklist</td><td>Blocklist only</td><td>A blocklist alone loses to any new provider; the blocklist guards against allowlist mistakes.</td></tr>
+      <tr><td>008</td><td>Provenance tracking instead of blocking browser extensions</td><td>Refuse to load with extensions present</td><td>Pages can't enumerate extensions; neutralising unknown edits also covers extensions nobody knows about yet.</td></tr>
+      <tr><td><b>009</b></td><td><b>Reach Docker sandboxes via a <code>docker exec</code> stdio bridge</b> <span class="pill done">NEW</span></td><td>Published TCP ports</td><td>Works on Docker Desktop, needs no ports, and allows <code>--network none</code>; costs about 100–200 ms once per session. Production multi-node uses a node daemon over mTLS instead.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== A ============================== -->
+<section>
+  <h2><span class="num">A</span>Configuration reference</h2>
+  <table>
+    <thead><tr><th style="width:33%">Variable</th><th style="width:25%">Default</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>UNPILOT_PUBLIC_URL</code></td><td>http://localhost:5173</td><td>Origin used for CSRF and WebSocket origin checks; <code>https</code> enables Secure cookies</td></tr>
+      <tr><td><code>UNPILOT_GATEWAY_URL</code></td><td>/gw/session</td><td>Gateway endpoint returned to the browser</td></tr>
+      <tr><td><code>UNPILOT_SECRET</code></td><td>— (required, ≥ 32 bytes)</td><td>Signs cookies and gateway tokens (a dev fallback exists only with dev login)</td></tr>
+      <tr><td><code>UNPILOT_INTERNAL_SECRET</code></td><td>= UNPILOT_SECRET</td><td>API → orchestrator authentication</td></tr>
+      <tr><td><code>UNPILOT_DEV_LOGIN</code></td><td>false (true in unpilot-dev)</td><td>Name-only login; never enable in production</td></tr>
+      <tr><td><code>DATABASE_URL</code> / <code>REDIS_URL</code></td><td>empty = in-memory</td><td>Postgres DSN / Redis URL</td></tr>
+      <tr><td><code>SANDBOX_RUNTIME</code></td><td>gvisor</td><td><code>gvisor</code> · <code>docker</code> (dev only) · <code>firecracker</code> (phase 8)</td></tr>
+      <tr><td><code>SANDBOX_IMAGE</code></td><td>unpilot/sandbox:dev</td><td>Sandbox image</td></tr>
+      <tr><td><code>SANDBOX_CPU / _MEM_MB / _PIDS</code></td><td>2 / 2048 / 512</td><td>Per-sandbox limits</td></tr>
+      <tr><td><code>SANDBOX_IDLE_TIMEOUT</code></td><td>20m</td><td>Stop sandboxes with no sessions after this long</td></tr>
+      <tr><td><code>SANDBOX_NETWORK</code></td><td>none</td><td>Docker network for sandboxes; anything other than <code>none</code> logs a warning</td></tr>
+      <tr><td><code>UNPILOT_NODE_ID</code></td><td>local</td><td>Scopes reconciliation and reaping to this node</td></tr>
+      <tr><td><code>API_ADDR / GATEWAY_ADDR / ORCHESTRATOR_ADDR</code></td><td>:8080 / :8081 / 127.0.0.1:8082</td><td>Listen addresses</td></tr>
+      <tr><td><code>PASTE_POLICY</code></td><td>log</td><td>Default paste policy for new workspaces</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== B ============================== -->
+<section>
+  <h2><span class="num">B</span>Developer commands</h2>
+<pre># one-time
+pnpm install
+docker build -f images/base/Dockerfile -t unpilot/sandbox:dev .
+
+# run (Docker Desktop: SANDBOX_RUNTIME=docker; Linux with gVisor: default)
+cd services &amp;&amp; go run ./cmd/unpilot-dev        # api + gateway + orchestrator, in-memory
+pnpm dev:web                                    # http://localhost:5173
+
+# production topology locally
+docker compose -f infra/compose/dev.yml up -d --wait
+go run ./cmd/orchestrator &amp; go run ./cmd/api &amp; go run ./cmd/gateway
+
+# verify
+cd services &amp;&amp; go test ./...                     # + agent/, packages/protocol/go
+pnpm gen:check &amp;&amp; pnpm lint &amp;&amp; pnpm test
+go run ./cmd/unpilot-smoke                        # live end-to-end + egress check
+cd apps/web &amp;&amp; npx playwright test               # browser e2e
+docker run --rm -v "$PWD:/src" -w /src/agent -e GOWORK=off golang:1.23-bookworm go test -race ./...</pre>
+  <p class="small muted">With <code>make</code>: <code>make image</code>, <code>make dev</code>, <code>make dev-full</code>, <code>make test</code>, <code>make smoke</code>, <code>make e2e</code>, <code>make lint</code>. Full details are in <code>docs/development.md</code>.</p>
+</section>
+
+</body>
+</html>
